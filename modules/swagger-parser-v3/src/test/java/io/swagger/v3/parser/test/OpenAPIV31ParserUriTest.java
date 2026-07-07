@@ -10,8 +10,11 @@ import org.testng.annotations.Test;
 import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertNotNull;
 import static org.testng.Assert.assertNull;
 
 /**
@@ -40,6 +43,48 @@ public class OpenAPIV31ParserUriTest {
         options.setResolve(true);
         SwaggerParseResult result = new OpenAPIV3Parser().readContents(content, null, options, "classpath:/3.1.0/basic.yaml");
         validateParseResult(result, "Could not find classpath:/3.1.0/basic.yaml");
+    }
+
+    @Test
+    public void resolveSameFileReferenceFromRawPathWithSpaces() throws Exception {
+        Path directory = Files.createTempDirectory("openapi path with spaces");
+        Path root = directory.resolve("openapi.yaml");
+
+        Files.write(root, (
+                "openapi: 3.1.0\n" +
+                "info:\n" +
+                "  title: Path With Spaces\n" +
+                "  version: 1.0.0\n" +
+                "paths:\n" +
+                "  /examples:\n" +
+                "    get:\n" +
+                "      responses:\n" +
+                "        '200':\n" +
+                "          $ref: '#/components/responses/ExampleResponse'\n" +
+                "components:\n" +
+                "  responses:\n" +
+                "    ExampleResponse:\n" +
+                "      description: OK\n" +
+                "      content:\n" +
+                "        application/json:\n" +
+                "          schema:\n" +
+                "            $ref: '#/components/schemas/Example'\n" +
+                "  schemas:\n" +
+                "    Example:\n" +
+                "      type: object\n" +
+                "      properties:\n" +
+                "        id:\n" +
+                "          type: string\n").getBytes(StandardCharsets.UTF_8));
+
+        ParseOptions options = new ParseOptions();
+        options.setResolve(true);
+        options.setResolveResponses(true);
+
+        SwaggerParseResult result = new OpenAPIV3Parser().readLocation(root.toString(), null, options);
+
+        assertNotNull(result.getOpenAPI());
+        assertNotNull(result.getOpenAPI().getComponents().getResponses().get("ExampleResponse"));
+        validateParseResult(result, "Illegal character in path");
     }
 
     private static void validateParseResult(SwaggerParseResult result, String checkForMessage) {
